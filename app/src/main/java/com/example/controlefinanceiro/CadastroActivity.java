@@ -2,6 +2,8 @@ package com.example.controlefinanceiro;
 
 import android.database.SQLException;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.Log;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -19,10 +21,13 @@ import com.example.controlefinanceiro.exception.DadosInvalidosException;
 import com.example.controlefinanceiro.model.Movimentacao;
 import com.example.controlefinanceiro.validator.MovimentacaoValidator;
 
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Tela responsável pelo cadastro (RF01) e edição (RF04, RF05) de movimentações financeiras.
@@ -45,6 +50,7 @@ public class CadastroActivity extends AppCompatActivity {
 
     private MovimentacaoDAO dao;
     private MovimentacaoValidator validator;
+    private DecimalFormat formatoValorDecimal;
     private long movimentacaoIdEdicao = -1;
 
     private final List<String> categorias = Arrays.asList(
@@ -59,8 +65,12 @@ public class CadastroActivity extends AppCompatActivity {
         dao = new MovimentacaoDAO(this);
         validator = new MovimentacaoValidator();
 
+        DecimalFormatSymbols simbolos = new DecimalFormatSymbols(new Locale("pt", "BR"));
+        formatoValorDecimal = new DecimalFormat("#,##0.00", simbolos);
+
         inicializarComponentes();
         configurarSpinnerCategorias();
+        configurarMascaraValor();
 
         if (getIntent() != null && getIntent().hasExtra(EXTRA_MOVIMENTACAO_ID)) {
             movimentacaoIdEdicao = getIntent().getLongExtra(EXTRA_MOVIMENTACAO_ID, -1);
@@ -99,6 +109,44 @@ public class CadastroActivity extends AppCompatActivity {
         spCategoria.setAdapter(adapter);
     }
 
+    /**
+     * Aplica formatação monetária automática com vírgula para centavos enquanto o usuário digita.
+     */
+    private void configurarMascaraValor() {
+        etValor.addTextChangedListener(new TextWatcher() {
+            private String textoAtual = "";
+
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!s.toString().equals(textoAtual)) {
+                    etValor.removeTextChangedListener(this);
+
+                    String apenasDigitos = s.toString().replaceAll("[^\\d]", "");
+                    if (apenasDigitos.isEmpty()) {
+                        textoAtual = "";
+                        etValor.setText("");
+                    } else {
+                        double valorCentavos = Double.parseDouble(apenasDigitos) / 100.0;
+                        String formatado = formatoValorDecimal.format(valorCentavos);
+                        textoAtual = formatado;
+                        etValor.setText(formatado);
+                        etValor.setSelection(formatado.length());
+                    }
+
+                    etValor.addTextChangedListener(this);
+                }
+            }
+        });
+    }
+
     private void carregarDadosParaEdicao(long id) {
         try {
             Movimentacao mov = dao.buscarPorId(id);
@@ -118,7 +166,7 @@ public class CadastroActivity extends AppCompatActivity {
             }
 
             etDescricao.setText(mov.getDescricao());
-            etValor.setText(String.valueOf(mov.getValor()));
+            etValor.setText(formatoValorDecimal.format(mov.getValor()));
             etData.setText(mov.getData());
 
             int posicaoCategoria = categorias.indexOf(mov.getCategoria());
@@ -135,7 +183,9 @@ public class CadastroActivity extends AppCompatActivity {
     private void salvarMovimentacao() {
         String tipo = rbReceita.isChecked() ? Movimentacao.TIPO_RECEITA : Movimentacao.TIPO_DESPESA;
         String descricao = etDescricao.getText().toString();
-        String valorTexto = etValor.getText().toString().trim().replace(",", ".");
+        String valorTexto = etValor.getText().toString().trim()
+                .replace(".", "")
+                .replace(",", ".");
         String categoria = spCategoria.getSelectedItem() != null
                 ? spCategoria.getSelectedItem().toString()
                 : "";
