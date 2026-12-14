@@ -88,8 +88,9 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:background="@android:drawable/edit_text"
-            android:hint="Ex: 150.50"
-            android:inputType="numberDecimal"
+            android:hint="Ex: 150,50"
+            android:inputType="number"
+            android:maxLength="15"
             android:padding="12dp" />
 
         <TextView
